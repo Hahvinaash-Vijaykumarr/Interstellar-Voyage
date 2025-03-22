@@ -1,0 +1,25 @@
+{
+  "name": "csi4130-project",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vparent05/CSI4130-Project.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/vparent05/CSI4130-Project/issues"
+  },
+  "homepage": "https://github.com/vparent05/CSI4130-Project#readme",
+  "dependencies": {
+    "gl-matrix": "^3.4.3"
+  }
+}
