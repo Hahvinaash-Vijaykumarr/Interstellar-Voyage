@@ -40,7 +40,7 @@ class Camera {
 
   /**
    * @param gl the webGL context
-   * @param program the shader program for object that don't move relative to the camera (e.g. the space shuttle)
+   * @param program the shader program for objects that don't move relative to the camera (e.g. the space shuttle)
    *    this method will update the uniform camera model matrix with either 
    *    the identity matrix (1st person) or a translation matrix (3rd person)
    */
@@ -52,26 +52,29 @@ class Camera {
     glMatrix.vec3.scaleAndAdd(worldTranslation, worldTranslation, this.up, Camera.THIRD_PERSON_POSITION[1]);
     glMatrix.vec3.scaleAndAdd(worldTranslation, worldTranslation, right, Camera.THIRD_PERSON_POSITION[2]);
 
-    const translateToMatrix = glMatrix.mat4.create();
-    glMatrix.mat4.fromTranslation(translateToMatrix, worldTranslation);
+    const inverseTranslation = glMatrix.vec3.create();
+    glMatrix.vec3.negate(inverseTranslation, worldTranslation)
 
-    const translateFromMatrix = glMatrix.mat4.create();
-    const inverse = glMatrix.vec3.create();
-    glMatrix.vec3.negate(inverse, worldTranslation)
-    glMatrix.mat4.fromTranslation(translateFromMatrix, inverse);
+    const cameraMatrix = glMatrix.mat4.create();
+    const objectMatrix = glMatrix.mat4.create();
+
+    if (this.thirdPerson) {
+      // back to first person
+      // object matrix is just identity so don't need to set it here
+      glMatrix.mat4.fromTranslation(cameraMatrix, inverseTranslation);
+    } else {
+      // go to third person
+      glMatrix.mat4.fromTranslation(cameraMatrix, worldTranslation);
+      glMatrix.mat4.fromTranslation(objectMatrix, inverseTranslation);
+    }
 
     const u_camera_model_matrix = gl.getUniformLocation(program, "u_camera_model_matrix");
     if (u_camera_model_matrix < 0) {
       console.error("error getting u_camera_model_matrix location when toggling third person");
     }
 
-    if (this.thirdPerson) {
-      glMatrix.vec3.transformMat4(this.position, this.position, translateFromMatrix);
-      gl.uniformMatrix4fv(u_camera_model_matrix, false, translateToMatrix);
-    } else {
-      glMatrix.vec3.transformMat4(this.position, this.position, translateToMatrix);
-      gl.uniformMatrix4fv(u_camera_model_matrix, false, translateFromMatrix);
-    }
+    glMatrix.vec3.transformMat4(this.position, this.position, cameraMatrix);
+    gl.uniformMatrix4fv(u_camera_model_matrix, false, objectMatrix);
 
     this.thirdPerson = !this.thirdPerson;
   }
