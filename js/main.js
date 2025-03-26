@@ -18,7 +18,7 @@ const CONFIG = {
   BACKGROUND_COLOR: [0.02, 0.02, 0.05, 1.0],  // Dark space background
   FOV: 80,  // Field of view in degrees
   NEAR_CLIP: 0.1,  // Near clipping plane
-  FAR_CLIP: 1000.0,  // Far clipping plane
+  FAR_CLIP: 10000.0,  // Far clipping plane
   STAR_COUNT: 10000,  // Number of stars to generate
   STAR_COLORS: [  // Color palette for stars
     [1.0, 0.95, 0.8],  // Bright yellow-white
@@ -62,6 +62,7 @@ async function init() {
 
   // Enable WebGL features
   gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);  // Use LEQUAL instead of default LESS
   gl.enable(gl.CULL_FACE);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -116,12 +117,20 @@ async function init() {
       );
 
       gl.useProgram(program);
-      const uProjectionMatrix = gl.getUniformLocation(program, "uProjectionMatrix");
-      const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
-      
-      gl.uniformMatrix4fv(uProjectionMatrix, false, projectionMatrix);
-      gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
+      gl.uniformMatrix4fv(
+        gl.getUniformLocation(program, "uProjectionMatrix"),
+        false,
+        projectionMatrix
+      );
+      gl.uniformMatrix4fv(
+        gl.getUniformLocation(program, "uViewMatrix"),
+        false,
+        camera.getViewMatrix()
+      );
 
+      // Inside your renderLoop() function, around line 100-110 in your original code:
+
+      // Render all planets
       planetBuffers.forEach(planet => {
         renderPlanet(planet);
       });
@@ -296,19 +305,21 @@ function createSphere(radius, color, latSegments = 32, lonSegments = 32) {
 
       // Vertex position
       vertices.push(radius * x, radius * y, radius * z);
-      
+
       // Normal (same as vertex for a perfect sphere)
       normals.push(x, y, z);
     }
   }
 
+  // Modified indices generation:
   for (let lat = 0; lat < latSegments; lat++) {
     for (let lon = 0; lon < lonSegments; lon++) {
       const first = lat * (lonSegments + 1) + lon;
       const second = first + lonSegments + 1;
 
+      // Counter-clockwise winding (WebGL default front face)
       indices.push(first, second, first + 1);
-      indices.push(second, second + 1, first + 1);
+      indices.push(first + 1, second, second + 1);
     }
   }
 
@@ -334,7 +345,7 @@ function renderPlanet(planet) {
   const uColor = gl.getUniformLocation(program, "uColor");
 
   gl.uniformMatrix4fv(uModelMatrix, false, modelMatrix);
-  gl.uniform3fv(uColor, planet.color);
+  gl.uniform3fv(uColor, planet.color);  // Set the planet color
 
   // Bind position buffer
   gl.bindBuffer(gl.ARRAY_BUFFER, planet.position);
@@ -348,7 +359,7 @@ function renderPlanet(planet) {
   gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);
   gl.enableVertexAttribArray(aNormal);
 
-  // Bind and draw indices
+  // Draw planet
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planet.indices);
   gl.drawElements(gl.TRIANGLES, planet.vertexCount, gl.UNSIGNED_SHORT, 0);
 }
