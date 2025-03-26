@@ -25,7 +25,26 @@ const CONFIG = {
     [0.6, 0.8, 1.0],   // Blue
     [1.0, 0.6, 0.6]    // Red
   ],
-  STAR_SIZE_RANGE: [3.0, 6.0]  // Min/max star sizes
+  STAR_SIZE_RANGE: [3.0, 6.0],  // Min/max star sizes
+  PLANETS: [
+    { position: [300, 0, -500], radius: 50, color: [1.0, 0.5, 0.2] },  // Orange planet
+    { position: [-800, 100, 300], radius: 80, color: [0.2, 0.5, 1.0] }, // Blue planet
+    { position: [500, -200, -1000], radius: 120, color: [0.8, 0.8, 0.8] }, // Grey moon
+    { position: [1500, -500, 200], radius: 60, color: [0.9, 0.3, 0.3] },  // Red planet
+    { position: [-1200, 300, -900], radius: 100, color: [0.5, 0.5, 0.2] }, // Yellow planet
+    { position: [2000, 400, 600], radius: 150, color: [0.3, 0.3, 1.0] },  // Blue giant
+    { position: [800, 800, -300], radius: 30, color: [0.5, 1.0, 0.5] },   // Green planet
+    { position: [-1500, -700, 500], radius: 90, color: [0.4, 0.1, 0.7] },  // Purple planet
+    { position: [0, -1000, 1500], radius: 45, color: [0.9, 0.9, 0.0] },   // Yellow moon
+    { position: [-600, 500, -400], radius: 110, color: [1.0, 0.0, 0.5] }, // Pink planet
+    { position: [1200, -300, -1200], radius: 70, color: [0.1, 1.0, 1.0] }, // Cyan planet
+    { position: [-500, -600, 1000], radius: 135, color: [0.6, 0.2, 0.0] }, // Brown planet
+    { position: [700, 900, 200], radius: 55, color: [0.1, 0.9, 0.1] },   // Light green planet
+    { position: [200, -300, 1800], radius: 85, color: [0.3, 0.3, 0.3] },  // Dark grey planet
+    { position: [1200, 1000, 400], radius: 100, color: [0.7, 0.1, 0.9] }, // Violet planet
+    { position: [-1000, 200, -1500], radius: 150, color: [0.6, 0.7, 0.9] }, // Light blue planet
+    { position: [-1300, -500, 800], radius: 90, color: [0.7, 0.5, 0.0] }  // Gold planet
+  ]
 };
 
 /**
@@ -59,6 +78,20 @@ async function init() {
   // Get uniform location for view matrix
   const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
 
+  // Generate WebGL buffers for each planet: create sphere meshes, prepare vertex/normal/index buffers, 
+  // and store color and position data for efficient rendering
+  planetBuffers = CONFIG.PLANETS.map(planet => {
+    const sphere = createSphere(planet.radius, planet.color);
+    return {
+      position: createBuffer(gl.ARRAY_BUFFER, sphere.vertices),
+      normal: createBuffer(gl.ARRAY_BUFFER, sphere.normals),
+      indices: createBuffer(gl.ELEMENT_ARRAY_BUFFER, sphere.indices),
+      vertexCount: sphere.indices.length,
+      color: sphere.color,
+      positionData: planet.position
+    };
+  });
+
   // Start render loop
   lastFrame = performance.now();
   function renderLoop(timestamp) {
@@ -73,6 +106,26 @@ async function init() {
     // Render scene if shaders are loaded
     if (program) {
       renderStars();
+      const projectionMatrix = mat4.create();
+      mat4.perspective(
+        projectionMatrix,
+        CONFIG.FOV * Math.PI / 180,
+        gl.canvas.width / gl.canvas.height,
+        CONFIG.NEAR_CLIP,
+        CONFIG.FAR_CLIP
+      );
+
+      gl.useProgram(program);
+      const uProjectionMatrix = gl.getUniformLocation(program, "uProjectionMatrix");
+      const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
+      
+      gl.uniformMatrix4fv(uProjectionMatrix, false, projectionMatrix);
+      gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
+
+      planetBuffers.forEach(planet => {
+        renderPlanet(planet);
+      });
+
       if (modelBuffers && !camera.isFirstPerson) {
         renderModel();
       }
@@ -217,6 +270,87 @@ function createStars() {
     size: createBuffer(gl.ARRAY_BUFFER, starSizes),
     vertexCount: CONFIG.STAR_COUNT
   };
+}
+
+/**
+ * Creates spheres
+ */
+function createSphere(radius, color, latSegments = 32, lonSegments = 32) {
+  const vertices = [];
+  const normals = [];
+  const indices = [];
+
+  for (let lat = 0; lat <= latSegments; lat++) {
+    const theta = lat * Math.PI / latSegments;
+    const sinTheta = Math.sin(theta);
+    const cosTheta = Math.cos(theta);
+
+    for (let lon = 0; lon <= lonSegments; lon++) {
+      const phi = lon * 2 * Math.PI / lonSegments;
+      const sinPhi = Math.sin(phi);
+      const cosPhi = Math.cos(phi);
+
+      const x = cosPhi * sinTheta;
+      const y = cosTheta;
+      const z = sinPhi * sinTheta;
+
+      // Vertex position
+      vertices.push(radius * x, radius * y, radius * z);
+      
+      // Normal (same as vertex for a perfect sphere)
+      normals.push(x, y, z);
+    }
+  }
+
+  for (let lat = 0; lat < latSegments; lat++) {
+    for (let lon = 0; lon < lonSegments; lon++) {
+      const first = lat * (lonSegments + 1) + lon;
+      const second = first + lonSegments + 1;
+
+      indices.push(first, second, first + 1);
+      indices.push(second, second + 1, first + 1);
+    }
+  }
+
+  return {
+    vertices: new Float32Array(vertices),
+    normals: new Float32Array(normals),
+    indices: new Uint16Array(indices),
+    color: color
+  };
+}
+
+/**
+ * Renders planets
+ */
+function renderPlanet(planet) {
+  gl.useProgram(program);
+
+  const modelMatrix = mat4.create();
+  mat4.translate(modelMatrix, modelMatrix, planet.positionData);
+
+  // Get uniform locations
+  const uModelMatrix = gl.getUniformLocation(program, "uModelMatrix");
+  const uColor = gl.getUniformLocation(program, "uColor");
+
+  gl.uniformMatrix4fv(uModelMatrix, false, modelMatrix);
+  gl.uniform3fv(uColor, planet.color);
+
+  // Bind position buffer
+  gl.bindBuffer(gl.ARRAY_BUFFER, planet.position);
+  const aPosition = gl.getAttribLocation(program, "aPosition");
+  gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aPosition);
+
+  // Bind normal buffer
+  gl.bindBuffer(gl.ARRAY_BUFFER, planet.normal);
+  const aNormal = gl.getAttribLocation(program, "aNormal");
+  gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aNormal);
+
+  // Bind and draw indices
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planet.indices);
+  gl.drawElements(gl.TRIANGLES, planet.vertexCount, gl.UNSIGNED_SHORT, 0);
 }
 
 /**

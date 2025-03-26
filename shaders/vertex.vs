@@ -9,12 +9,22 @@ uniform mat4 uModelMatrix;
 uniform mat4 uViewMatrix;
 uniform mat4 uProjectionMatrix;
 uniform mediump float uTime;
+uniform vec3 uColor;
 
 varying vec3 vNormal;
 varying vec3 vColor;
 varying float vSize;
 
 void main() {
+    // For planets
+    if (uColor != vec3(0.0) && aNormal != vec3(0.0)) {
+        gl_Position = uProjectionMatrix * uViewMatrix * uModelMatrix * vec4(aPosition, 1.0);
+        vNormal = mat3(uModelMatrix) * aNormal;
+        vColor = uColor;
+        vSize = 0.0;
+        return;
+    }
+
     // For shuttle model
     if (aNormal != vec3(0.0)) {
         gl_Position = uProjectionMatrix * uViewMatrix * uModelMatrix * vec4(aPosition, 1.0);

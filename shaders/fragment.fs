@@ -7,6 +7,14 @@ varying float vSize;
 uniform mediump float uTime;
 
 void main() {
+    // Planet rendering
+    if (vNormal != vec3(0.0) && vSize == 0.0) {
+        vec3 lightDir = normalize(vec3(0.5, 1.0, 0.7));
+        float diff = max(dot(normalize(vNormal), lightDir), 0.2);
+        gl_FragColor = vec4(vColor * (0.3 + diff * 0.7), 1.0);
+        return;
+    }
+
     // Shuttle rendering
     if (vNormal != vec3(0.0)) {
         vec3 lightDir = normalize(vec3(0.5, 1.0, 0.7));
