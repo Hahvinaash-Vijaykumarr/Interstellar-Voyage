@@ -7,8 +7,8 @@
  *  - V: toggle between first-person and third-person view
  */
 class Camera {
-  static ACCELERATION = 5; // units per second squared
-  static MAX_SPEED = 10; // units per second
+  static ACCELERATION = 50; // units per second squared
+  static MAX_SPEED = 100; // units per second
   static ROTATION_SPEED = Math.PI / 6; // radians per second
   static ROLL_SPEED = Math.PI / 2; // radians per second
   static MAX_ROLL = Math.PI / 4; // radians

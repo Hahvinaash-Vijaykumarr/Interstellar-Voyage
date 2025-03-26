@@ -1,7 +1,7 @@
 const { mat4, vec3 } = glMatrix;
 
 // WebGL global variables
-let gl, program, modelBuffers, lastFrame, camera;
+let gl, program, modelBuffers, lastFrame, camera, exhaust;
 
 // Track keyboard state for movement controls
 const keysPressed = {
@@ -76,6 +76,12 @@ async function init() {
   setupEventListeners();
   initProjectionMatrix();
 
+  exhausts = [
+    new Exhaust(glMatrix.vec3.fromValues(2, 3.5, 22.5)),
+    new Exhaust(glMatrix.vec3.fromValues(-2, 3.5, 22.5)),
+    new Exhaust(glMatrix.vec3.fromValues(0, 7.5, 22.5)),
+  ]
+
   // Get uniform location for view matrix
   const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
 
@@ -128,7 +134,9 @@ async function init() {
         camera.getViewMatrix()
       );
 
-      // Inside your renderLoop() function, around line 100-110 in your original code:
+      if (!camera.isFirstPerson) {
+        exhausts.forEach(e => e.render(camera));
+      }
 
       // Render all planets
       planetBuffers.forEach(planet => {
@@ -138,6 +146,7 @@ async function init() {
       if (modelBuffers && !camera.isFirstPerson) {
         renderModel();
       }
+
     }
 
     // Update camera position
@@ -385,6 +394,9 @@ function setupEventListeners() {
       keysPressed[key] = true;
       e.preventDefault();
     }
+    if (key === " ") {
+      exhausts.forEach(e => e.setCreate(true));
+    }
   });
 
   window.addEventListener("keyup", e => {
@@ -397,6 +409,9 @@ function setupEventListeners() {
     if (key === 'v') {
       camera.toggleViewMode();
       e.preventDefault();
+    }
+    if (key === " ") {
+      exhausts.forEach(e => e.setCreate(false));
     }
   });
 }
@@ -421,16 +436,8 @@ function renderStars() {
   gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0);
   gl.enableVertexAttribArray(aPosition);
 
-  // Set up color attribute
-  const aColor = gl.getAttribLocation(program, "aColor");
-  gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffers.stars.color);
-  gl.vertexAttribPointer(aColor, 3, gl.FLOAT, false, 0, 0);
-  gl.enableVertexAttribArray(aColor);
-
   // Enable point rendering features and draw
-  gl.enable(gl.PROGRAM_POINT_SIZE);
   gl.drawArrays(gl.POINTS, 0, modelBuffers.stars.vertexCount);
-  gl.disable(gl.PROGRAM_POINT_SIZE);
 }
 
 /**
