@@ -37,15 +37,49 @@ async function init() {
   gl.enable(gl.CULL_FACE);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(...CONFIG.BACKGROUND_COLOR);
 
   camera = new Camera();
   shaderProgram = await loadShaders();
   await loadModel();
   createSpaceEnvironment();
   setupEventListeners();
+  initProjectionMatrix();
+
+  const uViewMatrix = gl.getUniformLocation(shaderProgram, "uViewMatrix");
 
   lastFrame = performance.now();
+  function renderLoop(timestamp) {
+    const deltaTime = (timestamp - lastFrame) / 1000;
+    lastFrame = timestamp;
+
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
+
+    if (shaderProgram) {
+      renderSpace();
+      if (modelBuffers) renderModel();
+    }
+    camera.update(deltaTime, keysPressed);
+
+    requestAnimationFrame(renderLoop);
+  }
   requestAnimationFrame(renderLoop);
+}
+
+function initProjectionMatrix() {
+  gl.useProgram(shaderProgram);
+  const projectionMatrix = mat4.create();
+  mat4.perspective(
+    projectionMatrix,
+    CONFIG.FOV * Math.PI / 180,
+    gl.canvas.width / gl.canvas.height,
+    CONFIG.NEAR_CLIP,
+    CONFIG.FAR_CLIP
+  );
+
+  const uProjectionMatrix = gl.getUniformLocation(shaderProgram, "uProjectionMatrix");
+  gl.uniformMatrix4fv(uProjectionMatrix, false, projectionMatrix);
 }
 
 function resizeCanvas(canvas) {
@@ -89,7 +123,7 @@ function compileShader(type, source) {
 }
 
 async function loadModel() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, _) => {
     new ModelLoader(CONFIG.MODEL_PATH).load(modelData => {
       modelBuffers = {
         position: createBuffer(gl.ARRAY_BUFFER, modelData.vertices),
@@ -208,42 +242,13 @@ function setupEventListeners() {
   }, { passive: false });
 }
 
-function renderLoop(timestamp) {
-  const deltaTime = (timestamp - lastFrame) / 1000;
-  lastFrame = timestamp;
-
-  gl.clearColor(...CONFIG.BACKGROUND_COLOR);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-  if (shaderProgram) {
-    renderSpace();
-    if (modelBuffers) renderModel();
-  }
-  camera.update(deltaTime, keysPressed);
-
-  requestAnimationFrame(renderLoop);
-}
-
 function renderSpace() {
-  const projectionMatrix = mat4.create();
-  mat4.perspective(
-    projectionMatrix,
-    CONFIG.FOV * Math.PI / 180,
-    gl.canvas.width / gl.canvas.height,
-    CONFIG.NEAR_CLIP,
-    CONFIG.FAR_CLIP
-  );
-
   gl.useProgram(shaderProgram);
 
   // Set common uniforms
-  const uProjectionMatrix = gl.getUniformLocation(shaderProgram, "uProjectionMatrix");
-  const uViewMatrix = gl.getUniformLocation(shaderProgram, "uViewMatrix");
   const uModelMatrix = gl.getUniformLocation(shaderProgram, "uModelMatrix");
   const uTime = gl.getUniformLocation(shaderProgram, "uTime");
 
-  gl.uniformMatrix4fv(uProjectionMatrix, false, projectionMatrix);
-  gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
   gl.uniformMatrix4fv(uModelMatrix, false, mat4.create());
   gl.uniform1f(uTime, performance.now() / 1000);
 
@@ -282,15 +287,7 @@ function renderSpace() {
 }
 
 function renderModel() {
-  const projectionMatrix = mat4.create();
-  if (camera.isFirstPerson) return;
-  mat4.perspective(
-    projectionMatrix,
-    CONFIG.FOV * Math.PI / 180,
-    gl.canvas.width / gl.canvas.height,
-    CONFIG.NEAR_CLIP,
-    CONFIG.FAR_CLIP
-  );
+  gl.useProgram(shaderProgram);
 
   const modelMatrix = mat4.create();
   mat4.translate(modelMatrix, modelMatrix, [
@@ -307,15 +304,8 @@ function renderModel() {
   glMatrix.vec3.add(target, camera.shuttlePosition, camera.shuttleDirection);
   mat4.targetTo(modelMatrix, camera.shuttlePosition, target, camera.shuttleUp);
 
-  gl.useProgram(shaderProgram);
-
   // Set uniforms
-  const uProjectionMatrix = gl.getUniformLocation(shaderProgram, "uProjectionMatrix");
-  const uViewMatrix = gl.getUniformLocation(shaderProgram, "uViewMatrix");
   const uModelMatrix = gl.getUniformLocation(shaderProgram, "uModelMatrix");
-
-  gl.uniformMatrix4fv(uProjectionMatrix, false, projectionMatrix);
-  gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
   gl.uniformMatrix4fv(uModelMatrix, false, modelMatrix);
 
   // Set attributes
