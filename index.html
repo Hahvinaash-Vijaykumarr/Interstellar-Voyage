@@ -3,30 +3,48 @@
 
 <head>
   <meta charset="utf-8" />
-
-  <title>CSI4130 Project</title>
-
+  <title>Space Shuttle Simulation</title>
   <style>
     body {
       margin: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: default;
+    }
+
+    canvas.orbit-mode {
+      cursor: grab;
+    }
+
+    canvas.orbit-mode:active {
+      cursor: grabbing;
     }
   </style>
 </head>
 
 <body onload="main()">
-  <canvas id="webgl" width="500" height="500">
-    Please use a browser that supports "canvas"
-  </canvas>
+  <canvas id="webgl"></canvas>
+
+  <!-- WebGL Libraries -->
   <script src="./lib/webgl-utils.js"></script>
   <script src="./lib/webgl-debug.js"></script>
   <script src="./lib/cuon-utils.js"></script>
   <script src="./lib/cuon-matrix.js"></script>
-  <script src="../../node_modules/gl-matrix/gl-matrix.js"></script>
-  <script src="camera.js"></script>
-  <script src="main.js"></script>
-</body>
+  <script src="./node_modules/gl-matrix/gl-matrix.js"></script>
 
-</html>
+  <!-- Three.js for OBJ loading only -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/OBJLoader.js"></script>
+
+  <!-- Our scripts -->
+  <script src="./js/camera.js"></script>
+  <script src="./js/model-loader.js"></script>
+  <script src="./js/main.js"></script>
 </body>
 
 </html>
