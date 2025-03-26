@@ -44,7 +44,7 @@ class Exhaust {
         this.particles.push(currentPosition[0] + dX, currentPosition[1] + dY, currentPosition[2] + dZ);
       }
 
-      if (this.particles.length > 5000) {
+      if (this.particles.length > 7500) {
         // remove old
         this.particles = this.particles.slice(300);
       }
