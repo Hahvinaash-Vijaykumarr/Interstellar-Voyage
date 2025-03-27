@@ -1,7 +1,7 @@
 const { mat4, vec3 } = glMatrix;
 
 // WebGL global variables
-let gl, program, modelBuffers, lastFrame, camera, exhaust;
+let gl, program, modelBuffers, lastFrame, camera, exhaust, comets;
 
 // Track keyboard state for movement controls
 const keysPressed = {
@@ -113,6 +113,7 @@ async function init() {
     // Render scene if shaders are loaded
     if (program) {
       renderStars();
+      comets = createComets(10);
       const projectionMatrix = mat4.create();
       mat4.perspective(
         projectionMatrix,
@@ -138,6 +139,13 @@ async function init() {
         exhausts.forEach(e => e.render(camera));
       }
 
+      if (program && !camera.isFirstPerson) {
+        comets.forEach(comet => {
+          comet.update(deltaTime);
+          comet.render(gl, program, camera);
+        });
+      }
+    
       // Render all planets
       planetBuffers.forEach(planet => {
         renderPlanet(planet);
@@ -371,6 +379,36 @@ function renderPlanet(planet) {
   // Draw planet
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, planet.indices);
   gl.drawElements(gl.TRIANGLES, planet.vertexCount, gl.UNSIGNED_SHORT, 0);
+}
+
+// Comet generation function
+function createComets(count) {
+  const comets = [];
+  for (let i = 0; i < count; i++) {
+    // Randomize comet properties
+    const position = vec3.fromValues(
+      (Math.random() - 0.5) * 2000,
+      (Math.random() - 0.5) * 2000,
+      (Math.random() - 0.5) * 2000
+    );
+
+    const direction = vec3.fromValues(
+      Math.random() - 0.5,
+      Math.random() - 0.5,
+      Math.random() - 0.5
+    );
+
+    const speed = Math.random() * 0.000005; // Varied speeds
+    const size = 5 + Math.random() * 10;    // Varied sizes
+    const color = [
+      0.7 + Math.random() * 0.3, // Varied white/yellow colors
+      0.7 + Math.random() * 0.3,
+      0.7 + Math.random() * 0.3
+    ];
+
+    comets.push(new Comet(position, direction, speed, size, color));
+  }
+  return comets;
 }
 
 /**
