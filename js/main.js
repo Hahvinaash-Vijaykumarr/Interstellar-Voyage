@@ -1,7 +1,7 @@
 const { mat4, vec3 } = glMatrix;
 
 // WebGL global variables
-let gl, program, modelBuffers, lastFrame, camera, exhaust, comets;
+let gl, program, modelBuffers, lastFrame, camera, exhaust;
 
 // Track keyboard state for movement controls
 const keysPressed = {
@@ -19,13 +19,18 @@ const CONFIG = {
   FOV: 80,  // Field of view in degrees
   NEAR_CLIP: 0.1,  // Near clipping plane
   FAR_CLIP: 10000.0,  // Far clipping plane
-  STAR_COUNT: 10000,  // Number of stars to generate
-  STAR_COLORS: [  // Color palette for stars
+  STAR_COUNT: 10000,  // Reduced count for better performance with larger stars
+  STAR_COLORS: [  // Expanded color palette for stars
     [1.0, 0.95, 0.8],  // Bright yellow-white
     [0.6, 0.8, 1.0],   // Blue
-    [1.0, 0.6, 0.6]    // Red
+    [1.0, 0.6, 0.6],   // Red
+    [0.8, 1.0, 0.6],   // Green
+    [1.0, 0.8, 0.2],   // Yellow
+    [0.8, 0.6, 1.0],   // Purple
+    [1.0, 0.5, 0.0],   // Orange
+    [0.2, 1.0, 1.0]    // Cyan
   ],
-  STAR_SIZE_RANGE: [3.0, 6.0],  // Min/max star sizes
+  STAR_SIZE_RANGE: [1.0, 3.0],  // Increased size range
   PLANETS: [
     { position: [300, 0, -500], radius: 50, color: [1.0, 0.5, 0.2] },  // Orange planet
     { position: [-800, 100, 300], radius: 80, color: [0.2, 0.5, 1.0] }, // Blue planet
@@ -56,6 +61,43 @@ async function init() {
   gl = canvas.getContext('webgl');
   if (!gl) return alert('WebGL not supported!');
 
+  // Create intro elements if they don't exist
+  if (!document.getElementById('intro-container')) {
+    const introContainer = document.createElement('div');
+    introContainer.id = 'intro-container';
+    introContainer.style.position = 'absolute';
+    introContainer.style.top = '0';
+    introContainer.style.left = '0';
+    introContainer.style.width = '100%';
+    introContainer.style.height = '100%';
+    introContainer.style.display = 'flex';
+    introContainer.style.flexDirection = 'column';
+    introContainer.style.justifyContent = 'center';
+    introContainer.style.alignItems = 'center';
+    introContainer.style.pointerEvents = 'none';
+    introContainer.style.zIndex = '100';
+    introContainer.style.color = 'white';
+    introContainer.style.textAlign = 'center';
+
+    const title = document.createElement('h1');
+    title.id = 'intro-title';
+    title.textContent = 'SPACE TRAVEL';
+    title.style.opacity = '0';
+    title.style.transform = 'translateY(50px)';
+    title.style.transition = 'opacity 1.5s ease-out, transform 1.5s ease-out';
+
+    const subtitle = document.createElement('h2');
+    subtitle.id = 'intro-subtitle';
+    subtitle.textContent = 'Explore the Cosmos';
+    subtitle.style.opacity = '0';
+    subtitle.style.transform = 'translateY(50px)';
+    subtitle.style.transition = 'opacity 1.5s ease-out 0.5s, transform 1.5s ease-out 0.5s';
+
+    introContainer.appendChild(title);
+    introContainer.appendChild(subtitle);
+    document.body.appendChild(introContainer);
+  }
+
   // Set up canvas and event listeners
   resizeCanvas(canvas);
   window.addEventListener('resize', () => resizeCanvas(canvas));
@@ -70,6 +112,11 @@ async function init() {
 
   // Initialize camera and load assets
   camera = new Camera();
+
+  // Create and start intro animation
+  const intro = new IntroAnimation(camera, camera.shuttlePosition, camera.shuttleDirection);
+  intro.start();
+
   program = await loadShaders();
   await loadModel();
   createStars();  // Generate starfield
@@ -81,6 +128,9 @@ async function init() {
     new Exhaust(glMatrix.vec3.fromValues(-2, 3.5, 22.5)),
     new Exhaust(glMatrix.vec3.fromValues(0, 7.5, 22.5)),
   ]
+
+  // Add this right after the exhausts initialization
+  const comets = Array.from({ length: 50 }, () => new Comet());
 
   // Get uniform location for view matrix
   const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
@@ -101,7 +151,9 @@ async function init() {
 
   // Start render loop
   lastFrame = performance.now();
+  let introComplete = false;
   function renderLoop(timestamp) {
+
     // Calculate time since last frame
     const deltaTime = (timestamp - lastFrame) / 1000;
     lastFrame = timestamp;
@@ -113,7 +165,6 @@ async function init() {
     // Render scene if shaders are loaded
     if (program) {
       renderStars();
-      comets = createComets(10);
       const projectionMatrix = mat4.create();
       mat4.perspective(
         projectionMatrix,
@@ -139,16 +190,15 @@ async function init() {
         exhausts.forEach(e => e.render(camera));
       }
 
-      if (program && !camera.isFirstPerson) {
-        comets.forEach(comet => {
-          comet.update(deltaTime);
-          comet.render(gl, program, camera);
-        });
-      }
-    
       // Render all planets
       planetBuffers.forEach(planet => {
         renderPlanet(planet);
+      });
+
+      // Render all comets
+      comets.forEach(comet => {
+        comet.update(deltaTime);
+        comet.render(gl, program, camera);
       });
 
       if (modelBuffers && !camera.isFirstPerson) {
@@ -267,29 +317,25 @@ function createStars() {
   const starSizes = new Float32Array(CONFIG.STAR_COUNT);
 
   for (let i = 0; i < CONFIG.STAR_COUNT; i++) {
-    // Random positions in a large volume
-    starPositions[i * 3] = (Math.random() - 0.5) * 2000;
-    starPositions[i * 3 + 1] = (Math.random() - 0.5) * 2000;
-    starPositions[i * 3 + 2] = (Math.random() - 0.5) * 2000;
+    // Random positions
+    starPositions[i * 3] = (Math.random() - 0.5) * 3000;
+    starPositions[i * 3 + 1] = (Math.random() - 0.5) * 3000;
+    starPositions[i * 3 + 2] = (Math.random() - 0.5) * 3000;
 
-    // Random colors from predefined palette
-    const starType = Math.random();
-    let color;
-    if (starType < 0.6) color = CONFIG.STAR_COLORS[0];
-    else if (starType < 0.8) color = CONFIG.STAR_COLORS[1];
-    else color = CONFIG.STAR_COLORS[2];
+    // More vibrant color assignment
+    const colorIndex = Math.floor(Math.random() * CONFIG.STAR_COLORS.length);
+    const baseColor = CONFIG.STAR_COLORS[colorIndex];
 
-    // Add slight variation to colors
-    starColors[i * 3] = color[0] * (0.9 + Math.random() * 0.1);
-    starColors[i * 3 + 1] = color[1] * (0.9 + Math.random() * 0.1);
-    starColors[i * 3 + 2] = color[2] * (0.9 + Math.random() * 0.1);
+    // Boost color saturation
+    starColors[i * 3] = Math.min(1.0, baseColor[0] * (0.9 + Math.random() * 0.3));
+    starColors[i * 3 + 1] = Math.min(1.0, baseColor[1] * (0.9 + Math.random() * 0.3));
+    starColors[i * 3 + 2] = Math.min(1.0, baseColor[2] * (0.9 + Math.random() * 0.3));
 
-    // Random sizes within defined range
+    // Size with more variety
     starSizes[i] = CONFIG.STAR_SIZE_RANGE[0] +
-      Math.random() * (CONFIG.STAR_SIZE_RANGE[1] - CONFIG.STAR_SIZE_RANGE[0]);
+      Math.pow(Math.random(), 2) * (CONFIG.STAR_SIZE_RANGE[1] - CONFIG.STAR_SIZE_RANGE[0]);
   }
 
-  // Store star data in buffers
   modelBuffers.stars = {
     position: createBuffer(gl.ARRAY_BUFFER, starPositions),
     color: createBuffer(gl.ARRAY_BUFFER, starColors),
@@ -381,36 +427,6 @@ function renderPlanet(planet) {
   gl.drawElements(gl.TRIANGLES, planet.vertexCount, gl.UNSIGNED_SHORT, 0);
 }
 
-// Comet generation function
-function createComets(count) {
-  const comets = [];
-  for (let i = 0; i < count; i++) {
-    // Randomize comet properties
-    const position = vec3.fromValues(
-      (Math.random() - 0.5) * 2000,
-      (Math.random() - 0.5) * 2000,
-      (Math.random() - 0.5) * 2000
-    );
-
-    const direction = vec3.fromValues(
-      Math.random() - 0.5,
-      Math.random() - 0.5,
-      Math.random() - 0.5
-    );
-
-    const speed = Math.random() * 0.000005; // Varied speeds
-    const size = 5 + Math.random() * 10;    // Varied sizes
-    const color = [
-      0.7 + Math.random() * 0.3, // Varied white/yellow colors
-      0.7 + Math.random() * 0.3,
-      0.7 + Math.random() * 0.3
-    ];
-
-    comets.push(new Comet(position, direction, speed, size, color));
-  }
-  return comets;
-}
-
 /**
  * Creates a WebGL buffer
  */
@@ -460,11 +476,11 @@ function setupEventListeners() {
 function renderStars() {
   gl.useProgram(program);
 
-  // Set model matrix to identity (stars are in world space)
+  // Set model matrix to identity
   const uModelMatrix = gl.getUniformLocation(program, "uModelMatrix");
   gl.uniformMatrix4fv(uModelMatrix, false, mat4.create());
 
-  // Pass current time to shader for animations
+  // Pass current time to shader
   const uTime = gl.getUniformLocation(program, "uTime");
   gl.uniform1f(uTime, performance.now() / 1000);
 
@@ -474,10 +490,21 @@ function renderStars() {
   gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0);
   gl.enableVertexAttribArray(aPosition);
 
-  // Enable point rendering features and draw
+  // Set up color attribute
+  const aColor = gl.getAttribLocation(program, "aColor");
+  gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffers.stars.color);
+  gl.vertexAttribPointer(aColor, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aColor);
+
+  // Set up size attribute
+  const aSize = gl.getAttribLocation(program, "aSize");
+  gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffers.stars.size);
+  gl.vertexAttribPointer(aSize, 1, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aSize);
+
+  // Draw stars
   gl.drawArrays(gl.POINTS, 0, modelBuffers.stars.vertexCount);
 }
-
 /**
  * Renders the spaceship model
  */

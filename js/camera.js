@@ -59,11 +59,12 @@ class Camera {
       // Third-person view - camera follows behind the shuttle
       const backward = glMatrix.vec3.create();
       glMatrix.vec3.scale(backward, this.shuttleDirection, Camera.FOLLOW_DISTANCE);
-      glMatrix.vec3.add(this.position, this.shuttlePosition, backward);
+      const cameraPosition = glMatrix.vec3.create();
+      glMatrix.vec3.add(cameraPosition, this.shuttlePosition, backward);
 
       const lookAt = glMatrix.vec3.create();
       glMatrix.vec3.add(lookAt, this.shuttlePosition, this.shuttleDirection);
-      glMatrix.mat4.lookAt(viewMatrix, this.position, lookAt, this.shuttleUp);
+      glMatrix.mat4.lookAt(viewMatrix, cameraPosition, lookAt, this.shuttleUp);
     }
 
     return viewMatrix;
