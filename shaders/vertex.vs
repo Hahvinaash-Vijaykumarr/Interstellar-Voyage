@@ -10,6 +10,7 @@ uniform mat4 uViewMatrix;
 uniform mat4 uProjectionMatrix;
 uniform float uTime;
 uniform vec3 uColor;
+uniform vec3 uShuttleColor;
 
 varying vec3 vNormal;
 varying vec3 vColor;
@@ -20,7 +21,7 @@ void main() {
     if (aNormal != vec3(0.0)) {
         gl_Position = uProjectionMatrix * uViewMatrix * uModelMatrix * vec4(aPosition, 1.0);
         vNormal = mat3(uModelMatrix) * aNormal;
-        vColor = uColor;
+        vColor = (length(uColor) > 0.0) ? uColor : uShuttleColor;
         vSize = 0.0;
         return;
     }

@@ -5,51 +5,53 @@ let gl, program, modelBuffers, lastFrame, camera, exhaust;
 
 // Track keyboard state for movement controls
 const keysPressed = {
-  "w": false,  // Forward
-  "a": false,  // Left
-  "s": false,  // Backward
-  "d": false,  // Right
-  " ": false   // Up (jump/ascend)
+  w: false, // Forward
+  a: false, // Left
+  s: false, // Backward
+  d: false, // Right
+  " ": false, // Up (jump/ascend)
 };
 
 // Configuration constants for the scene
 const CONFIG = {
-  MODEL_PATH: 'models/shuttle.obj',  // Path to 3D model
-  BACKGROUND_COLOR: [0.02, 0.02, 0.05, 1.0],  // Dark space background
-  FOV: 80,  // Field of view in degrees
-  NEAR_CLIP: 0.1,  // Near clipping plane
-  FAR_CLIP: 10000.0,  // Far clipping plane
-  STAR_COUNT: 10000,  // Reduced count for better performance with larger stars
-  STAR_COLORS: [  // Expanded color palette for stars
-    [1.0, 0.95, 0.8],  // Bright yellow-white
-    [0.6, 0.8, 1.0],   // Blue
-    [1.0, 0.6, 0.6],   // Red
-    [0.8, 1.0, 0.6],   // Green
-    [1.0, 0.8, 0.2],   // Yellow
-    [0.8, 0.6, 1.0],   // Purple
-    [1.0, 0.5, 0.0],   // Orange
-    [0.2, 1.0, 1.0]    // Cyan
+  MODEL_PATH: "models/shuttle.obj", // Path to 3D model
+  BACKGROUND_COLOR: [0.02, 0.02, 0.05, 1.0], // Dark space background
+  FOV: 80, // Field of view in degrees
+  NEAR_CLIP: 0.1, // Near clipping plane
+  FAR_CLIP: 10000.0, // Far clipping plane
+  STAR_COUNT: 10000, // Reduced count for better performance with larger stars
+  STAR_COLORS: [
+    // Expanded color palette for stars
+    [1.0, 0.95, 0.8], // Bright yellow-white
+    [0.6, 0.8, 1.0], // Blue
+    [1.0, 0.6, 0.6], // Red
+    [0.8, 1.0, 0.6], // Green
+    [1.0, 0.8, 0.2], // Yellow
+    [0.8, 0.6, 1.0], // Purple
+    [1.0, 0.5, 0.0], // Orange
+    [0.2, 1.0, 1.0], // Cyan
   ],
-  STAR_SIZE_RANGE: [1.0, 3.0],  // Increased size range
+  STAR_SIZE_RANGE: [1.0, 3.0], // Increased size range
   PLANETS: [
-    { position: [300, 0, -500], radius: 50, color: [1.0, 0.5, 0.2] },  // Orange planet
+    { position: [300, 0, -500], radius: 50, color: [1.0, 0.5, 0.2] }, // Orange planet
     { position: [-800, 100, 300], radius: 80, color: [0.2, 0.5, 1.0] }, // Blue planet
     { position: [500, -200, -1000], radius: 120, color: [0.8, 0.8, 0.8] }, // Grey moon
-    { position: [1500, -500, 200], radius: 60, color: [0.9, 0.3, 0.3] },  // Red planet
+    { position: [1500, -500, 200], radius: 60, color: [0.9, 0.3, 0.3] }, // Red planet
     { position: [-1200, 300, -900], radius: 100, color: [0.5, 0.5, 0.2] }, // Yellow planet
-    { position: [2000, 400, 600], radius: 150, color: [0.3, 0.3, 1.0] },  // Blue giant
-    { position: [800, 800, -300], radius: 30, color: [0.5, 1.0, 0.5] },   // Green planet
-    { position: [-1500, -700, 500], radius: 90, color: [0.4, 0.1, 0.7] },  // Purple planet
-    { position: [0, -1000, 1500], radius: 45, color: [0.9, 0.9, 0.0] },   // Yellow moon
+    { position: [2000, 400, 600], radius: 150, color: [0.3, 0.3, 1.0] }, // Blue giant
+    { position: [800, 800, -300], radius: 30, color: [0.5, 1.0, 0.5] }, // Green planet
+    { position: [-1500, -700, 500], radius: 90, color: [0.4, 0.1, 0.7] }, // Purple planet
+    { position: [0, -1000, 1500], radius: 45, color: [0.9, 0.9, 0.0] }, // Yellow moon
     { position: [-600, 500, -400], radius: 110, color: [1.0, 0.0, 0.5] }, // Pink planet
     { position: [1200, -300, -1200], radius: 70, color: [0.1, 1.0, 1.0] }, // Cyan planet
     { position: [-500, -600, 1000], radius: 135, color: [0.6, 0.2, 0.0] }, // Brown planet
-    { position: [700, 900, 200], radius: 55, color: [0.1, 0.9, 0.1] },   // Light green planet
-    { position: [200, -300, 1800], radius: 85, color: [0.3, 0.3, 0.3] },  // Dark grey planet
+    { position: [700, 900, 200], radius: 55, color: [0.1, 0.9, 0.1] }, // Light green planet
+    { position: [200, -300, 1800], radius: 85, color: [0.3, 0.3, 0.3] }, // Dark grey planet
     { position: [1200, 1000, 400], radius: 100, color: [0.7, 0.1, 0.9] }, // Violet planet
     { position: [-1000, 200, -1500], radius: 150, color: [0.6, 0.7, 0.9] }, // Light blue planet
-    { position: [-1300, -500, 800], radius: 90, color: [0.7, 0.5, 0.0] }  // Gold planet
-  ]
+    { position: [-1300, -500, 800], radius: 90, color: [0.7, 0.5, 0.0] }, // Gold planet
+  ],
+  SHUTTLE_COLOR: [0.9, 0.95, 1.0], // Cool metallic white
 };
 
 /**
@@ -57,41 +59,42 @@ const CONFIG = {
  */
 async function init() {
   // Get canvas and WebGL context
-  const canvas = document.getElementById('webgl');
-  gl = canvas.getContext('webgl');
-  if (!gl) return alert('WebGL not supported!');
+  const canvas = document.getElementById("webgl");
+  gl = canvas.getContext("webgl");
+  if (!gl) return alert("WebGL not supported!");
 
   // Create intro elements if they don't exist
-  if (!document.getElementById('intro-container')) {
-    const introContainer = document.createElement('div');
-    introContainer.id = 'intro-container';
-    introContainer.style.position = 'absolute';
-    introContainer.style.top = '0';
-    introContainer.style.left = '0';
-    introContainer.style.width = '100%';
-    introContainer.style.height = '100%';
-    introContainer.style.display = 'flex';
-    introContainer.style.flexDirection = 'column';
-    introContainer.style.justifyContent = 'center';
-    introContainer.style.alignItems = 'center';
-    introContainer.style.pointerEvents = 'none';
-    introContainer.style.zIndex = '100';
-    introContainer.style.color = 'white';
-    introContainer.style.textAlign = 'center';
+  if (!document.getElementById("intro-container")) {
+    const introContainer = document.createElement("div");
+    introContainer.id = "intro-container";
+    introContainer.style.position = "absolute";
+    introContainer.style.top = "0";
+    introContainer.style.left = "0";
+    introContainer.style.width = "100%";
+    introContainer.style.height = "100%";
+    introContainer.style.display = "flex";
+    introContainer.style.flexDirection = "column";
+    introContainer.style.justifyContent = "center";
+    introContainer.style.alignItems = "center";
+    introContainer.style.pointerEvents = "none";
+    introContainer.style.zIndex = "100";
+    introContainer.style.color = "white";
+    introContainer.style.textAlign = "center";
 
-    const title = document.createElement('h1');
-    title.id = 'intro-title';
-    title.textContent = 'SPACE TRAVEL';
-    title.style.opacity = '0';
-    title.style.transform = 'translateY(50px)';
-    title.style.transition = 'opacity 1.5s ease-out, transform 1.5s ease-out';
+    const title = document.createElement("h1");
+    title.id = "intro-title";
+    title.textContent = "SPACE TRAVEL";
+    title.style.opacity = "0";
+    title.style.transform = "translateY(50px)";
+    title.style.transition = "opacity 1.5s ease-out, transform 1.5s ease-out";
 
-    const subtitle = document.createElement('h2');
-    subtitle.id = 'intro-subtitle';
-    subtitle.textContent = 'Explore the Cosmos';
-    subtitle.style.opacity = '0';
-    subtitle.style.transform = 'translateY(50px)';
-    subtitle.style.transition = 'opacity 1.5s ease-out 0.5s, transform 1.5s ease-out 0.5s';
+    const subtitle = document.createElement("h2");
+    subtitle.id = "intro-subtitle";
+    subtitle.textContent = "Explore the Cosmos";
+    subtitle.style.opacity = "0";
+    subtitle.style.transform = "translateY(50px)";
+    subtitle.style.transition =
+      "opacity 1.5s ease-out 0.5s, transform 1.5s ease-out 0.5s";
 
     introContainer.appendChild(title);
     introContainer.appendChild(subtitle);
@@ -100,11 +103,11 @@ async function init() {
 
   // Set up canvas and event listeners
   resizeCanvas(canvas);
-  window.addEventListener('resize', () => resizeCanvas(canvas));
+  window.addEventListener("resize", () => resizeCanvas(canvas));
 
   // Enable WebGL features
   gl.enable(gl.DEPTH_TEST);
-  gl.depthFunc(gl.LEQUAL);  // Use LEQUAL instead of default LESS
+  gl.depthFunc(gl.LEQUAL); // Use LEQUAL instead of default LESS
   gl.enable(gl.CULL_FACE);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -114,12 +117,16 @@ async function init() {
   camera = new Camera();
 
   // Create and start intro animation
-  const intro = new IntroAnimation(camera, camera.shuttlePosition, camera.shuttleDirection);
+  const intro = new IntroAnimation(
+    camera,
+    camera.shuttlePosition,
+    camera.shuttleDirection
+  );
   intro.start();
 
   program = await loadShaders();
   await loadModel();
-  createStars();  // Generate starfield
+  createStars(); // Generate starfield
   setupEventListeners();
   initProjectionMatrix();
 
@@ -127,7 +134,7 @@ async function init() {
     new Exhaust(glMatrix.vec3.fromValues(2, 3.5, 22.5)),
     new Exhaust(glMatrix.vec3.fromValues(-2, 3.5, 22.5)),
     new Exhaust(glMatrix.vec3.fromValues(0, 7.5, 22.5)),
-  ]
+  ];
 
   // Add this right after the exhausts initialization
   const comets = Array.from({ length: 50 }, () => new Comet());
@@ -135,9 +142,9 @@ async function init() {
   // Get uniform location for view matrix
   const uViewMatrix = gl.getUniformLocation(program, "uViewMatrix");
 
-  // Generate WebGL buffers for each planet: create sphere meshes, prepare vertex/normal/index buffers, 
+  // Generate WebGL buffers for each planet: create sphere meshes, prepare vertex/normal/index buffers,
   // and store color and position data for efficient rendering
-  planetBuffers = CONFIG.PLANETS.map(planet => {
+  planetBuffers = CONFIG.PLANETS.map((planet) => {
     const sphere = createSphere(planet.radius, planet.color);
     return {
       position: createBuffer(gl.ARRAY_BUFFER, sphere.vertices),
@@ -145,7 +152,7 @@ async function init() {
       indices: createBuffer(gl.ELEMENT_ARRAY_BUFFER, sphere.indices),
       vertexCount: sphere.indices.length,
       color: sphere.color,
-      positionData: planet.position
+      positionData: planet.position,
     };
   });
 
@@ -153,7 +160,6 @@ async function init() {
   lastFrame = performance.now();
   let introComplete = false;
   function renderLoop(timestamp) {
-
     // Calculate time since last frame
     const deltaTime = (timestamp - lastFrame) / 1000;
     lastFrame = timestamp;
@@ -168,7 +174,7 @@ async function init() {
       const projectionMatrix = mat4.create();
       mat4.perspective(
         projectionMatrix,
-        CONFIG.FOV * Math.PI / 180,
+        (CONFIG.FOV * Math.PI) / 180,
         gl.canvas.width / gl.canvas.height,
         CONFIG.NEAR_CLIP,
         CONFIG.FAR_CLIP
@@ -187,16 +193,16 @@ async function init() {
       );
 
       if (!camera.isFirstPerson) {
-        exhausts.forEach(e => e.render(camera));
+        exhausts.forEach((e) => e.render(camera));
       }
 
       // Render all planets
-      planetBuffers.forEach(planet => {
+      planetBuffers.forEach((planet) => {
         renderPlanet(planet);
       });
 
       // Render all comets
-      comets.forEach(comet => {
+      comets.forEach((comet) => {
         comet.update(deltaTime);
         comet.render(gl, program, camera);
       });
@@ -204,7 +210,6 @@ async function init() {
       if (modelBuffers && !camera.isFirstPerson) {
         renderModel();
       }
-
     }
 
     // Update camera position
@@ -224,7 +229,7 @@ function initProjectionMatrix() {
   const projectionMatrix = mat4.create();
   mat4.perspective(
     projectionMatrix,
-    CONFIG.FOV * Math.PI / 180,  // Convert to radians
+    (CONFIG.FOV * Math.PI) / 180, // Convert to radians
     gl.canvas.width / gl.canvas.height,
     CONFIG.NEAR_CLIP,
     CONFIG.FAR_CLIP
@@ -250,19 +255,22 @@ function resizeCanvas(canvas) {
 async function loadShaders() {
   try {
     // Load shader source files
-    const vertSource = await fetch('shaders/vertex.vs').then(r => r.text());
-    const fragSource = await fetch('shaders/fragment.fs').then(r => r.text());
+    const vertSource = await fetch("shaders/vertex.vs").then((r) => r.text());
+    const fragSource = await fetch("shaders/fragment.fs").then((r) => r.text());
 
     // Compile shaders
     const vertexShader = compileShader(gl.VERTEX_SHADER, vertSource);
     const fragmentShader = compileShader(gl.FRAGMENT_SHADER, fragSource);
-    if (!vertexShader || !fragmentShader) throw new Error('Shader compilation failed');
+    if (!vertexShader || !fragmentShader)
+      throw new Error("Shader compilation failed");
 
     // Create and link program
     const program = gl.createProgram();
     gl.attachShader(program, vertexShader);
     gl.attachShader(program, fragmentShader);
     gl.linkProgram(program);
+    const uShuttleColor = gl.getUniformLocation(program, "uShuttleColor");
+    gl.uniform3fv(uShuttleColor, CONFIG.SHUTTLE_COLOR); // Initial color
 
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw new Error(gl.getProgramInfoLog(program));
@@ -270,7 +278,7 @@ async function loadShaders() {
 
     return program;
   } catch (error) {
-    console.error('Shader error:', error);
+    console.error("Shader error:", error);
     return null;
   }
 }
@@ -296,12 +304,12 @@ function compileShader(type, source) {
  */
 async function loadModel() {
   return new Promise((resolve, _) => {
-    new ModelLoader(CONFIG.MODEL_PATH).load(modelData => {
+    new ModelLoader(CONFIG.MODEL_PATH).load((modelData) => {
       modelBuffers = {
         position: createBuffer(gl.ARRAY_BUFFER, modelData.vertices),
         normal: createBuffer(gl.ARRAY_BUFFER, modelData.normals),
         indices: createBuffer(gl.ELEMENT_ARRAY_BUFFER, modelData.indices),
-        vertexCount: modelData.indices.length
+        vertexCount: modelData.indices.length,
       };
       resolve();
     });
@@ -327,20 +335,31 @@ function createStars() {
     const baseColor = CONFIG.STAR_COLORS[colorIndex];
 
     // Boost color saturation
-    starColors[i * 3] = Math.min(1.0, baseColor[0] * (0.9 + Math.random() * 0.3));
-    starColors[i * 3 + 1] = Math.min(1.0, baseColor[1] * (0.9 + Math.random() * 0.3));
-    starColors[i * 3 + 2] = Math.min(1.0, baseColor[2] * (0.9 + Math.random() * 0.3));
+    starColors[i * 3] = Math.min(
+      1.0,
+      baseColor[0] * (0.9 + Math.random() * 0.3)
+    );
+    starColors[i * 3 + 1] = Math.min(
+      1.0,
+      baseColor[1] * (0.9 + Math.random() * 0.3)
+    );
+    starColors[i * 3 + 2] = Math.min(
+      1.0,
+      baseColor[2] * (0.9 + Math.random() * 0.3)
+    );
 
     // Size with more variety
-    starSizes[i] = CONFIG.STAR_SIZE_RANGE[0] +
-      Math.pow(Math.random(), 2) * (CONFIG.STAR_SIZE_RANGE[1] - CONFIG.STAR_SIZE_RANGE[0]);
+    starSizes[i] =
+      CONFIG.STAR_SIZE_RANGE[0] +
+      Math.pow(Math.random(), 2) *
+        (CONFIG.STAR_SIZE_RANGE[1] - CONFIG.STAR_SIZE_RANGE[0]);
   }
 
   modelBuffers.stars = {
     position: createBuffer(gl.ARRAY_BUFFER, starPositions),
     color: createBuffer(gl.ARRAY_BUFFER, starColors),
     size: createBuffer(gl.ARRAY_BUFFER, starSizes),
-    vertexCount: CONFIG.STAR_COUNT
+    vertexCount: CONFIG.STAR_COUNT,
   };
 }
 
@@ -353,12 +372,12 @@ function createSphere(radius, color, latSegments = 32, lonSegments = 32) {
   const indices = [];
 
   for (let lat = 0; lat <= latSegments; lat++) {
-    const theta = lat * Math.PI / latSegments;
+    const theta = (lat * Math.PI) / latSegments;
     const sinTheta = Math.sin(theta);
     const cosTheta = Math.cos(theta);
 
     for (let lon = 0; lon <= lonSegments; lon++) {
-      const phi = lon * 2 * Math.PI / lonSegments;
+      const phi = (lon * 2 * Math.PI) / lonSegments;
       const sinPhi = Math.sin(phi);
       const cosPhi = Math.cos(phi);
 
@@ -390,7 +409,7 @@ function createSphere(radius, color, latSegments = 32, lonSegments = 32) {
     vertices: new Float32Array(vertices),
     normals: new Float32Array(normals),
     indices: new Uint16Array(indices),
-    color: color
+    color: color,
   };
 }
 
@@ -408,7 +427,7 @@ function renderPlanet(planet) {
   const uColor = gl.getUniformLocation(program, "uColor");
 
   gl.uniformMatrix4fv(uModelMatrix, false, modelMatrix);
-  gl.uniform3fv(uColor, planet.color);  // Set the planet color
+  gl.uniform3fv(uColor, planet.color); // Set the planet color
 
   // Bind position buffer
   gl.bindBuffer(gl.ARRAY_BUFFER, planet.position);
@@ -442,30 +461,30 @@ function createBuffer(type, data) {
  */
 function setupEventListeners() {
   // Key press handlers
-  window.addEventListener("keydown", e => {
+  window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     if (key in keysPressed) {
       keysPressed[key] = true;
       e.preventDefault();
     }
     if (key === " ") {
-      exhausts.forEach(e => e.setCreate(true));
+      exhausts.forEach((e) => e.setCreate(true));
     }
   });
 
-  window.addEventListener("keyup", e => {
+  window.addEventListener("keyup", (e) => {
     const key = e.key.toLowerCase();
     if (key in keysPressed) {
       keysPressed[key] = false;
       e.preventDefault();
     }
     // Toggle view mode with 'v' key
-    if (key === 'v') {
+    if (key === "v") {
       camera.toggleViewMode();
       e.preventDefault();
     }
     if (key === " ") {
-      exhausts.forEach(e => e.setCreate(false));
+      exhausts.forEach((e) => e.setCreate(false));
     }
   });
 }
@@ -511,6 +530,10 @@ function renderStars() {
 function renderModel() {
   gl.useProgram(program);
 
+  // Set shuttle color (white with metallic tint)
+  const uShuttleColor = gl.getUniformLocation(program, "uShuttleColor");
+  gl.uniform3fv(uShuttleColor, CONFIG.SHUTTLE_COLOR); // Cool white color
+
   // Create model matrix for the shuttle
   const modelMatrix = mat4.create();
 
@@ -518,7 +541,7 @@ function renderModel() {
   mat4.translate(modelMatrix, modelMatrix, [
     camera.shuttlePosition[0],
     camera.shuttlePosition[1] - 5,
-    camera.shuttlePosition[2]
+    camera.shuttlePosition[2],
   ]);
 
   // Rotate model 180 degrees (models often face backwards by default)
