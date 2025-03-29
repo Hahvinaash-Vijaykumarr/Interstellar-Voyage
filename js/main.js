@@ -51,8 +51,12 @@ const CONFIG = {
     { position: [-1000, 200, -1500], radius: 150, color: [0.6, 0.7, 0.9] }, // Light blue planet
     { position: [-1300, -500, 800], radius: 90, color: [0.7, 0.5, 0.0] }, // Gold planet
   ],
-  SHUTTLE_COLOR: [0.9, 0.95, 1.0], // Cool metallic white
+  SHUTTLE_COLOR: [0.0, 0.0, 0.0], // Cool metallic white
+  HALO_COLOR: [0.5, 0.7, 1.0], // Blueish halo color
+  HALO_PULSE_SPEED: 1.5,
 };
+
+let haloProgram, haloBuffers;
 
 /**
  * Initializes the WebGL context and starts the application
@@ -156,6 +160,16 @@ async function init() {
     };
   });
 
+  haloProgram = await loadHaloShaders();
+
+  // Create halo buffers (use same model data but different shaders)
+  haloBuffers = {
+    position: modelBuffers.position,
+    normal: modelBuffers.normal,
+    indices: modelBuffers.indices,
+    vertexCount: modelBuffers.vertexCount,
+  };
+
   // Start render loop
   lastFrame = performance.now();
   let introComplete = false;
@@ -168,17 +182,18 @@ async function init() {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(uViewMatrix, false, camera.getViewMatrix());
 
+    const projectionMatrix = mat4.create();
+    mat4.perspective(
+      projectionMatrix,
+      (CONFIG.FOV * Math.PI) / 180,
+      gl.canvas.width / gl.canvas.height,
+      CONFIG.NEAR_CLIP,
+      CONFIG.FAR_CLIP
+    );
+
     // Render scene if shaders are loaded
     if (program) {
       renderStars();
-      const projectionMatrix = mat4.create();
-      mat4.perspective(
-        projectionMatrix,
-        (CONFIG.FOV * Math.PI) / 180,
-        gl.canvas.width / gl.canvas.height,
-        CONFIG.NEAR_CLIP,
-        CONFIG.FAR_CLIP
-      );
 
       gl.useProgram(program);
       gl.uniformMatrix4fv(
@@ -212,6 +227,11 @@ async function init() {
       }
     }
 
+    if (modelBuffers && !camera.isFirstPerson) {
+      renderModel();
+      renderHalo(projectionMatrix); // Add halo rendering
+    }
+
     // Update camera position
     camera.update(deltaTime, keysPressed);
 
@@ -219,6 +239,71 @@ async function init() {
     requestAnimationFrame(renderLoop);
   }
   requestAnimationFrame(renderLoop);
+}
+
+// New halo rendering function
+function renderHalo(projectionMatrix) {
+  gl.useProgram(haloProgram);
+
+  // Set up matrices
+  const modelMatrix = mat4.create();
+  mat4.translate(modelMatrix, modelMatrix, [
+    camera.shuttlePosition[0],
+    camera.shuttlePosition[1] - 5,
+    camera.shuttlePosition[2],
+  ]);
+  mat4.rotateY(modelMatrix, modelMatrix, Math.PI);
+
+  const target = vec3.create();
+  vec3.add(target, camera.shuttlePosition, camera.shuttleDirection);
+  mat4.targetTo(modelMatrix, camera.shuttlePosition, target, camera.shuttleUp);
+
+  // Slightly scale up the halo
+  mat4.scale(modelMatrix, modelMatrix, [1.05, 1.05, 1.05]);
+
+  // Set uniforms
+  gl.uniformMatrix4fv(
+    gl.getUniformLocation(haloProgram, "uModelMatrix"),
+    false,
+    modelMatrix
+  );
+  gl.uniformMatrix4fv(
+    gl.getUniformLocation(haloProgram, "uViewMatrix"),
+    false,
+    camera.getViewMatrix()
+  );
+  gl.uniformMatrix4fv(
+    gl.getUniformLocation(haloProgram, "uProjectionMatrix"),
+    false,
+    projectionMatrix
+  );
+  gl.uniform1f(
+    gl.getUniformLocation(haloProgram, "uTime"),
+    performance.now() / 1000
+  );
+
+  // Set up attributes
+  const aPosition = gl.getAttribLocation(haloProgram, "aPosition");
+  const aNormal = gl.getAttribLocation(haloProgram, "aNormal");
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, haloBuffers.position);
+  gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aPosition);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, haloBuffers.normal);
+  gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aNormal);
+
+  // Render with additive blending
+  gl.disable(gl.DEPTH_TEST);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, haloBuffers.indices);
+  gl.drawElements(gl.TRIANGLES, haloBuffers.vertexCount, gl.UNSIGNED_SHORT, 0);
+
+  // Reset state
+  gl.enable(gl.DEPTH_TEST);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 
 /**
@@ -279,6 +364,33 @@ async function loadShaders() {
     return program;
   } catch (error) {
     console.error("Shader error:", error);
+    return null;
+  }
+}
+
+// New function to load halo shaders
+async function loadHaloShaders() {
+  try {
+    const vertSource = await fetch("shaders/halo.vs").then((r) => r.text());
+    const fragSource = await fetch("shaders/halo.fs").then((r) => r.text());
+    // Compile shaders
+    const vertexShader = compileShader(gl.VERTEX_SHADER, vertSource);
+    const fragmentShader = compileShader(gl.FRAGMENT_SHADER, fragSource);
+    if (!vertexShader || !fragmentShader)
+      throw new Error("Shader compilation failed");
+
+    // Create and link program
+    const program = gl.createProgram();
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program));
+    }
+    return program;
+  } catch (error) {
+    console.error("Halo shader error:", error);
     return null;
   }
 }
