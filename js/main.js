@@ -2,6 +2,7 @@ const { mat4, vec3 } = glMatrix;
 
 // WebGL global variables
 let gl, program, modelBuffers, lastFrame, camera, exhaust;
+let haloProgram, haloBuffers, particleProgram, particleBuffers;
 
 // Track keyboard state for movement controls
 const keysPressed = {
@@ -54,9 +55,123 @@ const CONFIG = {
   SHUTTLE_COLOR: [0.0, 0.0, 0.0], // Cool metallic white
   HALO_COLOR: [0.5, 0.7, 1.0], // Blueish halo color
   HALO_PULSE_SPEED: 1.5,
+  PARTICLE_COUNT: 1000,
+  EXPLOSION_PARTICLES: 1000,
+  PARTICLE_LIFETIME: 3.0,
+  PARTICLE_SIZE: 10.0,
 };
 
-let haloProgram, haloBuffers;
+class Particle {
+  constructor(position, speedMultiplier = 15) {
+    this.position = vec3.clone(position);
+    this.velocity = vec3.fromValues(
+      (Math.random() - 0.5) * speedMultiplier,
+      Math.random() * speedMultiplier * 0.7, // More upward motion
+      (Math.random() - 0.5) * speedMultiplier
+    );
+
+    // Create fiery color gradient
+    const hue = 0.05 + Math.random() * 0.1; // Red-orange range
+    const saturation = 0.9;
+    const value = 0.8 + Math.random() * 0.2;
+    this.color = this.hsvToRgb(hue, saturation, value);
+    this.color.push(1.0); // Add alpha
+
+    this.lifetime = CONFIG.PARTICLE_LIFETIME * (0.8 + Math.random() * 0.4);
+    this.maxLife = this.lifetime;
+    this.size = CONFIG.PARTICLE_SIZE * (0.7 + Math.random() * 0.6);
+  }
+
+  // HSV to RGB conversion for better color control
+  hsvToRgb(h, s, v) {
+    let r, g, b;
+    const i = Math.floor(h * 6);
+    const f = h * 6 - i;
+    const p = v * (1 - s);
+    const q = v * (1 - f * s);
+    const t = v * (1 - (1 - f) * s);
+
+    switch (i % 6) {
+      case 0:
+        r = v;
+        g = t;
+        b = p;
+        break;
+      case 1:
+        r = q;
+        g = v;
+        b = p;
+        break;
+      case 2:
+        r = p;
+        g = v;
+        b = t;
+        break;
+      case 3:
+        r = p;
+        g = q;
+        b = v;
+        break;
+      case 4:
+        r = t;
+        g = p;
+        b = v;
+        break;
+      case 5:
+        r = v;
+        g = p;
+        b = q;
+        break;
+    }
+    return [r, g, b];
+  }
+
+  update(deltaTime) {
+    this.lifetime -= deltaTime;
+    vec3.add(
+      this.position,
+      this.position,
+      vec3.scale(this.velocity, this.velocity, deltaTime)
+    );
+    this.color[3] = this.lifetime / this.maxLife; // Fade out
+  }
+}
+
+class ParticleSystem {
+  constructor() {
+    this.particles = []; // Make sure this is initialized
+  }
+  addExplosion(position, intensity = 1.0) {
+    const particleCount = CONFIG.EXPLOSION_PARTICLES * intensity;
+    const speedMultiplier = 15 * intensity;
+
+    for (let i = 0; i < particleCount; i++) {
+      // Create spherical distribution
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI;
+      const r = 0.5 + Math.random() * 0.5;
+
+      const offset = vec3.fromValues(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.sin(phi) * Math.sin(theta),
+        r * Math.cos(phi)
+      );
+
+      const spawnPos = vec3.create();
+      vec3.add(spawnPos, position, offset);
+
+      this.particles.push(new Particle(spawnPos, speedMultiplier));
+    }
+  }
+
+  update(deltaTime) {
+    // Filter out dead particles
+    this.particles = this.particles.filter((p) => p.lifetime > 0);
+
+    // Update all active particles
+    this.particles.forEach((p) => p.update(deltaTime));
+  }
+}
 
 /**
  * Initializes the WebGL context and starts the application
@@ -140,7 +255,6 @@ async function init() {
     new Exhaust(glMatrix.vec3.fromValues(0, 7.5, 22.5)),
   ];
 
-  // Add this right after the exhausts initialization
   const comets = Array.from({ length: 50 }, () => new Comet());
 
   // Get uniform location for view matrix
@@ -169,6 +283,16 @@ async function init() {
     indices: modelBuffers.indices,
     vertexCount: modelBuffers.vertexCount,
   };
+
+  particleProgram = await loadParticleShaders();
+  particleBuffers = {
+    position: gl.createBuffer(),
+    color: gl.createBuffer(),
+  };
+
+  // Move particle system initialization up
+  const particleSystem = new ParticleSystem();
+  window.particleSystem = particleSystem; // Make accessible for key handler
 
   // Start render loop
   lastFrame = performance.now();
@@ -225,6 +349,14 @@ async function init() {
       if (modelBuffers && !camera.isFirstPerson) {
         renderModel();
       }
+    }
+
+    // Update particles
+    particleSystem.update(deltaTime);
+
+    // Render particles
+    if (particleSystem.particles.length > 0) {
+      renderParticles(particleSystem, projectionMatrix);
     }
 
     if (modelBuffers && !camera.isFirstPerson) {
@@ -306,6 +438,79 @@ function renderHalo(projectionMatrix) {
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 
+function renderParticles(particleSystem, projectionMatrix) {
+  gl.useProgram(particleProgram);
+
+  // Prepare data
+  const positions = new Float32Array(particleSystem.particles.length * 3);
+  const colors = new Float32Array(particleSystem.particles.length * 4);
+  const sizes = new Float32Array(particleSystem.particles.length);
+
+  // Size variation
+  gl.uniform1f(
+    gl.getUniformLocation(particleProgram, "uSize"),
+    CONFIG.PARTICLE_SIZE
+  );
+
+  // Modify blending for brighter effect
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.enable(gl.BLEND);
+  gl.depthMask(false);
+
+  particleSystem.particles.forEach((p, i) => {
+    positions.set(p.position, i * 3);
+    colors.set(p.color, i * 4);
+    sizes[i] = p.size * (0.8 + 0.4 * Math.sin(p.lifetime)); // Pulsing effect
+  });
+
+  // Update buffers
+  gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffers.position);
+  gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffers.color);
+  gl.bufferData(gl.ARRAY_BUFFER, colors, gl.DYNAMIC_DRAW);
+
+  // Add size attribute
+  const aSize = gl.getAttribLocation(particleProgram, "aSize");
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, sizes, gl.DYNAMIC_DRAW);
+  gl.vertexAttribPointer(aSize, 1, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aSize);
+
+  // Set uniforms
+  gl.uniformMatrix4fv(
+    gl.getUniformLocation(particleProgram, "uProjectionMatrix"),
+    false,
+    projectionMatrix
+  );
+  gl.uniformMatrix4fv(
+    gl.getUniformLocation(particleProgram, "uViewMatrix"),
+    false,
+    camera.getViewMatrix()
+  );
+
+  // Set attributes
+  const aPosition = gl.getAttribLocation(particleProgram, "aPosition");
+  gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffers.position);
+  gl.vertexAttribPointer(aPosition, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aPosition);
+
+  const aColor = gl.getAttribLocation(particleProgram, "aColor");
+  gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffers.color);
+  gl.vertexAttribPointer(aColor, 4, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(aColor);
+
+  // Render with additive blending
+  gl.disable(gl.DEPTH_TEST);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+  gl.drawArrays(gl.POINTS, 0, particleSystem.particles.length);
+
+  // Reset state
+  gl.depthMask(true);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+
 /**
  * Initializes the projection matrix
  */
@@ -368,7 +573,7 @@ async function loadShaders() {
   }
 }
 
-// New function to load halo shaders
+// Load halo shaders
 async function loadHaloShaders() {
   try {
     const vertSource = await fetch("shaders/halo.vs").then((r) => r.text());
@@ -391,6 +596,32 @@ async function loadHaloShaders() {
     return program;
   } catch (error) {
     console.error("Halo shader error:", error);
+    return null;
+  }
+}
+
+async function loadParticleShaders() {
+  try {
+    const vertSource = await fetch("shaders/particle.vs").then((r) => r.text());
+    const fragSource = await fetch("shaders/particle.fs").then((r) => r.text());
+    // Compile shaders
+    const vertexShader = compileShader(gl.VERTEX_SHADER, vertSource);
+    const fragmentShader = compileShader(gl.FRAGMENT_SHADER, fragSource);
+    if (!vertexShader || !fragmentShader)
+      throw new Error("Shader compilation failed");
+
+    // Create and link program
+    const program = gl.createProgram();
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program));
+    }
+    return program;
+  } catch (error) {
+    console.error("Particle shader error:", error);
     return null;
   }
 }
@@ -597,6 +828,25 @@ function setupEventListeners() {
     }
     if (key === " ") {
       exhausts.forEach((e) => e.setCreate(false));
+    }
+  });
+
+  // To trigger explosions
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "e") {
+      if (window.particleSystem) {
+        // Create explosion in front of camera
+        const explosionPos = vec3.create();
+        vec3.add(
+          explosionPos,
+          camera.shuttlePosition,
+          vec3.scale(explosionPos, camera.shuttleDirection, 50)
+        );
+
+        // Random intensity between 1-3x normal
+        const intensity = 1 + Math.random() * 2;
+        window.particleSystem.addExplosion(explosionPos, intensity);
+      }
     }
   });
 }
