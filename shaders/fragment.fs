@@ -1,5 +1,7 @@
 precision mediump float;
 
+uniform vec3 uShuttleColor;
+
 varying vec3 vNormal;
 varying vec3 vColor;
 varying float vSize;
@@ -10,6 +12,14 @@ uniform float uTime;
 void main() {
     // Planet and Shuttle rendering (vSize will be 0.0)
     if (vSize == 0.0) {
+        if (vColor == vec3(0.0)) {  // Shuttle has no inherent color
+            vec3 lightDir = normalize(vec3(0.5, 1.0, 0.7));
+            float diff = max(abs(dot(normalize(vNormal), lightDir)), 0.2);
+            gl_FragColor = vec4(uShuttleColor * (0.3 + diff * 0.7), 1.0);
+            return;
+        }
+
+        // Planet rendering
         vec3 lightDir = normalize(vec3(0.5, 1.0, 0.7));
         float diff = max(abs(dot(normalize(vNormal), lightDir)), 0.2);
         gl_FragColor = vec4(vColor * (0.3 + diff * 0.7), 1.0);
